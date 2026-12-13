@@ -48,3 +48,22 @@ def test_cache_ttl_invalidation() -> None:
     )
     conv.store_fact(env)
     assert conv.get_fresh_fact("get_memory_summary") is None
+
+
+def test_topic_switching_across_multi_turn_conversation() -> None:
+    config = AppConfig(demo_mode=True, provider=LLMProvider.OFFLINE_DETERMINISTIC)
+    caps = discover_capabilities(config)
+    orch = HardwareOrchestrator(config, caps, ToolExecutor(config, caps), ConversationManager(config))
+
+    r_ram = orch.handle_question("How much RAM do I have?")
+    assert "get_memory_summary" in r_ram.tools_executed
+
+    r_disk = orch.handle_question("Is my SSD NVMe?")
+    assert "get_block_devices" in r_disk.tools_executed
+
+    r_os = orch.handle_question("What Linux distro and kernel am I running?")
+    assert "get_os_info" in r_os.tools_executed
+
+    r_cpu = orch.handle_question("And what CPU does it have?")
+    assert "get_cpu_info" in r_cpu.tools_executed
+    assert "Ryzen 7 7840U" in r_cpu.answer

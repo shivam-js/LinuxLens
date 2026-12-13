@@ -88,6 +88,7 @@ class ToolExecutor:
                         status=ToolStatus.PARSE_ERROR,
                         source=["lscpu"],
                         error=str(exc),
+                        diagnostics={"raw_output_preview": res.stdout[:500]},
                     )
             if res.timed_out:
                 return HardwareFactEnvelope(
@@ -150,6 +151,7 @@ class ToolExecutor:
                         status=ToolStatus.PARSE_ERROR,
                         source=["free -b"],
                         error=str(exc),
+                        diagnostics={"raw_output_preview": res.stdout[:500]},
                     )
 
         meminfo = read_sysfs_file("/proc/meminfo")
@@ -285,6 +287,7 @@ class ToolExecutor:
                         status=ToolStatus.PARSE_ERROR,
                         source=["lsblk -J -b"],
                         error=str(exc),
+                        diagnostics={"raw_output_preview": res.stdout[:500]},
                     )
             return HardwareFactEnvelope(
                 tool="get_block_devices",

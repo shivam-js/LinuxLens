@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import json
-import sys
-from typing import Optional
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -31,11 +30,15 @@ def _build_runtime(
     demo: bool = False,
     offline: bool = False,
     model: str = "llama3.2:3b",
+    provider: LLMProvider | None = None,
+    allow_cloud: bool = False,
 ) -> tuple[AppConfig, SystemCapabilities, SafeCommandRunner, ConversationManager, HardwareOrchestrator]:
+    selected_provider = provider or (LLMProvider.OFFLINE_DETERMINISTIC if offline else LLMProvider.OLLAMA)
     config = AppConfig(
         demo_mode=demo,
-        provider=LLMProvider.OFFLINE_DETERMINISTIC if offline else LLMProvider.OLLAMA,
+        provider=selected_provider,
         ollama_model=model,
+        cloud_consent_granted=allow_cloud,
     )
     ensure_non_root(config)
     caps = discover_capabilities(config)
@@ -86,14 +89,22 @@ def ask(
     question: str = typer.Argument(..., help="Natural-language hardware question."),
     demo: bool = typer.Option(False, "--demo", help="Use built-in Linux laptop demo fixtures."),
     offline: bool = typer.Option(True, "--offline/--ollama", help="Use deterministic local mode or Ollama."),
+    provider: LLMProvider | None = typer.Option(None, "--provider", help="Override LLM provider backend."),
+    allow_cloud: bool = typer.Option(False, "--allow-cloud", help="Explicit consent for cloud LLM providers."),
     model: str = typer.Option("llama3.2:3b", "--model", help="Local Ollama model name."),
     as_json: bool = typer.Option(False, "--json", help="Print normalized JSON envelopes."),
 ) -> None:
     """Ask a single hardware question and exit."""
     try:
-        _, _, _, _, orch = _build_runtime(demo=demo, offline=offline, model=model)
+        _, _, _, _, orch = _build_runtime(
+            demo=demo,
+            offline=offline,
+            model=model,
+            provider=provider,
+            allow_cloud=allow_cloud,
+        )
         result = orch.handle_question(question)
-    except (RootExecutionError, CloudConsentRequiredError) as exc:
+    except (RootExecutionError, CloudConsentRequiredError, ValueError) as exc:
         console.print(f"[red]Blocked:[/red] {exc}")
         raise typer.Exit(code=1)
 
@@ -116,11 +127,29 @@ def ask(
 def chat(
     demo: bool = typer.Option(False, "--demo", help="Use built-in Linux laptop demo fixtures."),
     offline: bool = typer.Option(False, "--offline", help="Force deterministic offline mode without Ollama."),
+    provider: LLMProvider | None = typer.Option(None, "--provider", help="Override LLM provider backend."),
+    allow_cloud: bool = typer.Option(False, "--allow-cloud", help="Explicit consent for cloud LLM providers."),
     model: str = typer.Option("llama3.2:3b", "--model", help="Local Ollama model name."),
 ) -> None:
     """Start an interactive Linux hardware Q&A chat session."""
+    if provider in (LLMProvider.OPENAI_CLOUD, LLMProvider.ANTHROPIC_CLOUD) and not allow_cloud:
+        console.print(
+            f"[yellow]Privacy Notice:[/yellow] Provider '{provider.value}' sends redacted "
+            "hardware JSON facts outside this laptop."
+        )
+        allow_cloud = typer.confirm("Do you explicitly consent to sending redacted hardware facts to the cloud?", default=False)
+        if not allow_cloud:
+            console.print("[red]Cloud consent declined. Exiting.[/red]")
+            raise typer.Exit(code=1)
+
     try:
-        config, caps, runner, conv, orch = _build_runtime(demo=demo, offline=offline, model=model)
+        config, caps, runner, conv, orch = _build_runtime(
+            demo=demo,
+            offline=offline,
+            model=model,
+            provider=provider,
+            allow_cloud=allow_cloud,
+        )
     except RootExecutionError as exc:
         console.print(f"[red]Security Error:[/red] {exc}")
         raise typer.Exit(code=1)
@@ -128,9 +157,10 @@ def chat(
     console.print(
         Panel(
             f"[bold cyan]LinuxLens Hardware Q&A Assistant[/bold cyan]\n"
-            f"Mode: {'DEMO' if demo else 'LIVE'} | Privacy: Local-only ({config.provider.value})\n"
+            f"Mode: {'DEMO' if demo else 'LIVE'} | Privacy: {config.provider.value} "
+            f"(cloud consent: {'yes' if config.cloud_consent_granted else 'no'})\n"
             f"Available tools: {', '.join(sorted(caps.available_tools()))}\n"
-            f"Commands: /tools, /cache, /security, /privacy, /clear, /exit",
+            f"Commands: /tools, /cache, /security, /privacy, /export <file>, /clear, /exit",
             expand=False,
         )
     )
@@ -161,6 +191,13 @@ def chat(
                 f"Provider: {config.provider.value} | Cloud consent: {config.cloud_consent_granted} | "
                 f"Redact serials/UUIDs: {config.redact_sensitive_identifiers}"
             )
+            continue
+        if user_input.lower().startswith("/export"):
+            parts = user_input.split(maxsplit=1)
+            target = Path(parts[1].strip() if len(parts) > 1 else "linuxlens-facts.json")
+            export_data = {name: env.model_dump() for name, env in conv.fact_cache.items()}
+            target.write_text(json.dumps(export_data, indent=2), encoding="utf-8")
+            console.print(f"[green]Exported {len(export_data)} cached hardware fact(s) to {target}[/green]")
             continue
         if user_input.lower() == "/clear":
             conv.clear()

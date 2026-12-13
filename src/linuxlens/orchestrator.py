@@ -14,7 +14,7 @@ from linuxlens.answer import SYSTEM_INSTRUCTION, generate_grounded_answer
 from linuxlens.config import AppConfig, LLMProvider
 from linuxlens.conversation import ConversationManager
 from linuxlens.discovery import SystemCapabilities
-from linuxlens.models import HardwareFactEnvelope
+from linuxlens.models import HardwareFactEnvelope, ToolStatus
 from linuxlens.tool_executor import ToolExecutor
 from linuxlens.tools.registry import list_openai_tool_schemas
 
@@ -210,7 +210,19 @@ class HardwareOrchestrator:
         executed: list[str] = []
         from_cache: list[str] = []
 
+        available = self.capabilities.available_tools()
+        unavail_reasons = self.capabilities.unavailable_tool_reasons()
+
         for tool_name, args in planned:
+            if tool_name not in available:
+                envelopes.append(
+                    HardwareFactEnvelope(
+                        tool=tool_name,
+                        status=ToolStatus.UNAVAILABLE,
+                        unavailable=[unavail_reasons.get(tool_name, f"{tool_name} is not available on this system")],
+                    )
+                )
+                continue
             env, cached = self._gather_tool(tool_name, args)
             envelopes.append(env)
             if cached:

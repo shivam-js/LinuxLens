@@ -73,3 +73,16 @@ def test_refuses_to_run_as_root() -> None:
     with patch("linuxlens.execution.is_running_as_root", return_value=True):
         with pytest.raises(RootExecutionError, match="refuses to run as root"):
             ensure_non_root(AppConfig(allow_root=False))
+
+
+def test_ansi_and_control_characters_sanitized_from_output() -> None:
+    runner = SafeCommandRunner(AppConfig())
+    dirty_proc = subprocess.CompletedProcess(
+        args=["/usr/bin/lscpu"],
+        returncode=0,
+        stdout="\x1b[31mModel name:\x1b[0m Intel\x07\n",
+        stderr="",
+    )
+    with patch("linuxlens.execution.subprocess.run", return_value=dirty_proc):
+        res = runner.run_fixed("/usr/bin/lscpu", ())
+    assert res.stdout == "Model name: Intel\n"

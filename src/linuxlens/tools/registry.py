@@ -30,6 +30,7 @@ class ToolDefinition:
     fixed_args: tuple[str, ...]
     fallback_sources: tuple[str, ...]
     requires_privilege: bool = False
+    requires_primary_binary: bool = False
     cache_category: Literal["static", "dynamic"] = "static"
 
     def to_openai_schema(self) -> dict[str, Any]:
@@ -90,6 +91,7 @@ ALLOW_LISTED_TOOLS: dict[str, ToolDefinition] = {
         fixed_args=("-t", "memory"),
         fallback_sources=("/proc/meminfo", "/sys/class/dmi/id"),
         requires_privilege=True,
+        requires_primary_binary=True,
         cache_category="static",
     ),
     "get_block_devices": ToolDefinition(

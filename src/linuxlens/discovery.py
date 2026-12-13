@@ -18,6 +18,7 @@ INSPECTION_BINARIES = (
     "free",
     "dmidecode",
     "lspci",
+    "inxi",
     "nvidia-smi",
     "uname",
     "sudo",
@@ -62,8 +63,11 @@ class SystemCapabilities:
         usable: set[str] = set()
         for tool_name, defn in ALLOW_LISTED_TOOLS.items():
             has_primary = bool(defn.primary_binary and self.has_binary(defn.primary_binary))
+            has_helper = bool(defn.requires_privilege and self.priv_helper_available)
+            if defn.requires_primary_binary and not (has_primary or has_helper):
+                continue
             has_fallback = any(self.has_path(p) for p in defn.fallback_sources)
-            if has_primary or has_fallback:
+            if has_primary or has_helper or has_fallback:
                 usable.add(tool_name)
         return usable
 
@@ -74,10 +78,16 @@ class SystemCapabilities:
         for tool_name, defn in ALLOW_LISTED_TOOLS.items():
             if tool_name not in available:
                 missing_bin = defn.primary_binary or "none"
-                fallbacks = ", ".join(defn.fallback_sources) or "none"
-                reasons[tool_name] = (
-                    f"Primary binary '{missing_bin}' not found and fallback sources ({fallbacks}) unavailable."
-                )
+                if defn.requires_primary_binary:
+                    reasons[tool_name] = (
+                        f"Required binary '{missing_bin}' is absent (and no privilege helper running); "
+                        "tool not offered to LLM. Use get_memory_summary for installed/available RAM."
+                    )
+                else:
+                    fallbacks = ", ".join(defn.fallback_sources) or "none"
+                    reasons[tool_name] = (
+                        f"Primary binary '{missing_bin}' not found and fallback sources ({fallbacks}) unavailable."
+                    )
         return reasons
 
 

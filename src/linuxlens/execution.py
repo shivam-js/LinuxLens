@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from typing import Any
@@ -46,6 +47,16 @@ def ensure_non_root(config: AppConfig) -> None:
             "LinuxLens refuses to run as root. Run as an ordinary user and use "
             "scoped sudoers or the privilege helper for dmidecode."
         )
+
+
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07")
+_MAX_STDERR_BYTES = 8192
+
+
+def _sanitize_terminal_text(text: str) -> str:
+    """Strip ANSI escape sequences and non-printable control chars (preserve newlines/tabs)."""
+    cleaned = _ANSI_ESCAPE_RE.sub("", text)
+    return "".join(ch for ch in cleaned if ch in ("\n", "\t", "\r") or ord(ch) >= 32)
 
 
 def _is_permission_error(stderr: str, returncode: int) -> bool:
@@ -147,8 +158,10 @@ class SafeCommandRunner:
                 error_message=f"OS error executing command: {exc}",
             )
 
-        stdout = proc.stdout or ""
-        stderr = proc.stderr or ""
+        stdout = _sanitize_terminal_text(proc.stdout or "")
+        stderr = _sanitize_terminal_text(proc.stderr or "")
+        if len(stderr.encode("utf-8", errors="replace")) > _MAX_STDERR_BYTES:
+            stderr = stderr[:_MAX_STDERR_BYTES]
         truncated = False
         max_bytes = self.config.max_output_bytes
         if len(stdout.encode("utf-8", errors="replace")) > max_bytes:

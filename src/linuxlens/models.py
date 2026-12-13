@@ -37,6 +37,11 @@ class HardwareFactEnvelope(BaseModel):
     unavailable: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     error: str | None = Field(default=None)
+    diagnostics: dict[str, Any] | None = Field(
+        default=None,
+        exclude=True,
+        description="Controlled local-only diagnostics (excluded from serialized/outbound JSON).",
+    )
 
 
 class SecurityEvent(BaseModel):

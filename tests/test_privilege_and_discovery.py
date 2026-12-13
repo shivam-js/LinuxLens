@@ -33,3 +33,20 @@ def test_discovery_excludes_tools_when_binaries_and_fallbacks_missing() -> None:
 def test_discovery_demo_mode_enables_all_tools() -> None:
     caps = discover_capabilities(AppConfig(demo_mode=True))
     assert len(caps.available_tools()) == 7
+
+
+def test_discovery_omits_memory_topology_when_dmidecode_absent() -> None:
+    def _which(name: str) -> str | None:
+        return None if name == "dmidecode" else f"/usr/bin/{name}"
+
+    with (
+        patch("linuxlens.discovery.shutil.which", side_effect=_which),
+        patch("linuxlens.discovery.Path.exists", return_value=True),
+    ):
+        caps = discover_capabilities(AppConfig(demo_mode=False))
+
+    avail = caps.available_tools()
+    assert "get_memory_summary" in avail
+    assert "get_memory_topology" not in avail
+    reasons = caps.unavailable_tool_reasons()
+    assert "dmidecode" in reasons["get_memory_topology"]

@@ -1,0 +1,6 @@
+# Example scoped sudoers rule for LinuxLens (Strategy A)
+# Install safely with: sudo visudo -f /etc/sudoers.d/linuxlens
+# Replace <username> with your ordinary Linux user account.
+#
+# Allows passwordless read-only SMBIOS memory inspection ONLY.
+<username> ALL=(root) NOPASSWD: /usr/sbin/dmidecode -t memory

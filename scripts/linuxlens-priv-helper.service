@@ -1,0 +1,19 @@
+[Unit]
+Description=LinuxLens Narrowly Scoped DMI Privilege Helper
+Documentation=https://github.com/shivam-js/LinuxLens
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/linuxlens_priv_helper.py
+RuntimeDirectory=linuxlens
+RuntimeDirectoryMode=0750
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=false
+PrivateTmp=true
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
